@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cashier Daily Form</title>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111827;padding:12px}
+  main{max-width:720px;margin:auto}
+  h1{font-size:1.4rem}
+  section{background:#fff;border:1px solid #d1d5db;border-radius:10px;padding:14px;margin-bottom:12px}
+  h2{font-size:1.05rem;margin:0 0 10px}
+  h3{font-size:.95rem;margin:14px 0 6px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+  .row span:first-child{flex:1}
+  input,textarea,select{font:inherit;padding:8px;border:1px solid #9ca3af;border-radius:6px;background:#fff;color:#111827}
+  .row input{width:160px}
+  .money{text-align:right}
+  textarea{width:100%;min-height:80px}
+  .item{display:grid;grid-template-columns:3fr 1fr 3fr auto;gap:6px;margin-bottom:6px}
+  .item input{width:100%;min-width:0}
+  button{font:inherit;padding:10px 14px;border:0;border-radius:6px;background:#1d4ed8;color:#fff;cursor:pointer}
+  button.alt{background:#e5e7eb;color:#111827}
+  .total{font-weight:700;border-top:1px solid #d1d5db;padding-top:8px}
+  #status{font-size:1.15rem;font-weight:700;text-align:center;padding:10px;border-radius:8px;background:#e5e7eb}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
+  @media print{body{background:#fff;padding:0;font-size:12px}button,.actions{display:none}section{break-inside:avoid}}
+  /* Cute theme */
+  body{font-family:"Nunito","Quicksand","Comic Sans MS",system-ui,sans-serif;background:#fff0f6 radial-gradient(#ffd6e8 2px,transparent 2px) 0 0/26px 26px;color:#5b3a52}
+  h1{text-align:center;font-size:1.7rem;color:#c2397a;background:#fff;border:3px dashed #f9a8c9;border-radius:999px;padding:12px}
+  section{border:2px solid #fbcfe0;border-radius:22px;box-shadow:0 5px 0 #fbd5e5}
+  h2{color:#c2397a}
+  h3{color:#7c5cbf}
+  input,textarea,select{border:2px solid #f5b8d2;border-radius:14px;color:#5b3a52}
+  input:focus,textarea:focus,select:focus{outline:3px solid #d8c4ff;border-color:#a585e0}
+  button{background:#c2397a;border-radius:999px;font-weight:700;box-shadow:0 3px 0 #8f2458}
+  button.alt{background:#efe6ff;color:#5b3f99;box-shadow:0 3px 0 #cfbcf5}
+  button:active{transform:translateY(2px);box-shadow:none}
+  .total{border-top:2px dashed #f9a8c9}
+  #status{border-radius:999px}
+  @media print{body{background:#fff}h1,section{box-shadow:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>🌸 Cashier Daily Form 🌸</h1>
+<form id="f" onsubmit="return false">
+
+<section>
+  <h2>🎀 Details</h2>
+  <label class="row"><span>Date</span><input type="date" id="date"></label>
+  <label class="row"><span>Cashier Name</span><input id="cashier"></label>
+  <label class="row"><span>Shift</span><select id="shift"><option>Full Day</option><option>Morning</option><option>Evening</option></select></label>
+</section>
+
+<section>
+  <h2>🌷 Cash Opening</h2>
+  <label class="row"><span>Opening Cash (RM)</span><input class="money" id="opening" type="number" step="0.01" min="0" inputmode="decimal"></label>
+</section>
+
+<section>
+  <h2>🧁 Sales Summary (RM)</h2>
+  <div id="sales"></div>
+  <div class="row total"><span>Total Sales (Cash + DuitNow/TNG + Event + Online)</span><span id="totalSales">RM 0.00</span></div>
+  <h3>Non-collection (record only)</h3>
+  <div id="noncash"></div>
+  <h3>Cash drawer movement</h3>
+  <div id="moves"></div>
+</section>
+
+<section>
+  <h2>💰 Cash Closing</h2>
+  <div class="row"><span>Expected cash in drawer</span><strong id="expected">RM 0.00</strong></div>
+  <label class="row"><span>Closing Cash - actual count (RM)</span><input class="money" id="closing" type="number" step="0.01" min="0" inputmode="decimal"></label>
+  <div id="status">Enter Closing Cash to check Short/Over</div>
+</section>
+
+<section><h2>📦 Items In</h2><div id="in"></div><button type="button" class="alt" onclick="addItem('in')">+ Add item</button></section>
+<section><h2>🛍️ Items Out</h2><div id="out"></div><button type="button" class="alt" onclick="addItem('out')">+ Add item</button></section>
+<section><h2>🩹 Damage Product</h2><div id="damage"></div><button type="button" class="alt" onclick="addItem('damage')">+ Add item</button></section>
+
+<section>
+  <h2>💌 Remarks</h2>
+  <textarea id="remarks" placeholder="Reason for short/over, expenses, refunds, cancellations, etc."></textarea>
+</section>
+
+<div class="actions">
+  <button type="button" onclick="save()">Save</button>
+  <button type="button" onclick="window.print()">Print / PDF</button>
+  <button type="button" onclick="exportCSV()">Export CSV (all records)</button>
+  <button type="button" class="alt" onclick="newForm()">New form</button>
+</div>
+</form>
+</main>
+
+<script>
+const GROUPS = {
+  sales: [['cash','Cash Sales'],['duitnow','DuitNow / TNG'],['eventCash','Event (Cash)'],['eventOther','Event (Non-Cash)'],['online','Online Purchase']],
+  noncash: [['staff','Staff Food Credit'],['kol','KOL / KOC'],['cancel','Cancel']],
+  moves: [['cashIn','Cash In'],['cashOut','Cash Out / Expenses'],['refund','Refund (Cash)'],['bankIn','Bank In']]
+};
+const LISTS = {in:'Items In', out:'Items Out', damage:'Damage Product'};
+const KEY = 'cashierRecords';
+const $ = id => document.getElementById(id);
+
+for (const [group, fields] of Object.entries(GROUPS)) {
+  $(group).innerHTML = fields.map(([id,label]) =>
+    `<label class="row"><span>${label}</span><input class="money" id="${id}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></label>`).join('');
+}
+const MONEY = ['opening', ...Object.values(GROUPS).flat().map(f => f[0]), 'closing'];
+const sen = id => Math.round((parseFloat($(id).value) || 0) * 100);
+const rm = s => 'RM ' + (s / 100).toFixed(2);
+
+function calc() {
+  const total = sen('cash') + sen('duitnow') + sen('eventCash') + sen('eventOther') + sen('online');
+  const expected = sen('opening') + sen('cash') + sen('eventCash') + sen('cashIn')
+                 - sen('cashOut') - sen('refund') - sen('bankIn');
+  $('totalSales').textContent = rm(total);
+  $('expected').textContent = rm(expected);
+  const box = $('status');
+  if ($('closing').value === '') {
+    box.textContent = 'Enter Closing Cash to check Short/Over';
+    box.style.background = '#e5e7eb';
+    return {total, expected, diff: null};
+  }
+  const diff = sen('closing') - expected;
+  box.textContent = diff === 0 ? 'BALANCE 🎉' : (diff < 0 ? 'SHORT ' : 'OVER ') + rm(Math.abs(diff));
+  box.style.background = diff === 0 ? '#bbf7d0' : diff < 0 ? '#fecaca' : '#fde68a';
+  return {total, expected, diff};
+}
+
+function addItem(list, data = {}) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  row.innerHTML = '<input placeholder="Item name"><input type="number" min="0" step="any" placeholder="Qty"><input><button type="button" class="alt" aria-label="Remove">✕</button>';
+  const [name, qty, note] = row.querySelectorAll('input');
+  note.placeholder = list === 'damage' ? 'Damage reason' : 'Note';
+  name.value = data.name || ''; qty.value = data.qty || ''; note.value = data.note || '';
+  row.querySelector('button').onclick = () => row.remove();
+  $(list).appendChild(row);
+}
+
+const getItems = list => [...$(list).children].map(r => {
+  const [name, qty, note] = [...r.querySelectorAll('input')].map(i => i.value.trim());
+  return {name, qty, note};
+}).filter(i => i.name || i.qty || i.note);
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+}
+
+const recordKey = () => $('date').value + ' | ' + $('shift').value;
+
+function save() {
+  if (!$('date').value || !$('cashier').value.trim()) return alert('Please enter the Date and Cashier Name.');
+  if ($('opening').value === '' || $('closing').value === '') return alert('Please enter Opening and Closing Cash.');
+  const {total, expected, diff} = calc();
+  if (diff !== 0 && !$('remarks').value.trim()) return alert('There is a Short/Over. Please write the reason in Remarks.');
+  const all = load();
+  if (all[recordKey()] && !confirm('A record for this date and shift already exists. Replace it?')) return;
+  const rec = {date: $('date').value, cashier: $('cashier').value.trim(), shift: $('shift').value, remarks: $('remarks').value, total, expected, diff};
+  MONEY.forEach(id => rec[id] = sen(id) / 100);
+  Object.keys(LISTS).forEach(l => rec[l] = getItems(l));
+  all[recordKey()] = rec;
+  try { localStorage.setItem(KEY, JSON.stringify(all)); alert('Record saved on this device.'); }
+  catch { alert('Could not save. Please use Print / PDF.'); }
+}
+
+function exportCSV() {
+  const records = Object.keys(load()).sort().map(k => load()[k]);
+  if (!records.length) return alert('No saved records yet.');
+  const labels = Object.fromEntries(Object.values(GROUPS).flat());
+  const head = ['Date','Shift','Cashier','Opening Cash', ...Object.values(labels), 'Closing Cash','Total Sales','Expected Cash','Short(-)/Over(+)', ...Object.values(LISTS), 'Remarks'];
+  const rows = records.map(r => [r.date, r.shift, r.cashier, r.opening, ...Object.keys(labels).map(id => r[id]), r.closing,
+    r.total / 100, r.expected / 100, r.diff / 100,
+    ...Object.keys(LISTS).map(l => r[l].map(i => `${i.name} x${i.qty}${i.note ? ' (' + i.note + ')' : ''}`).join('; ')),
+    r.remarks]);
+  // Prefix text starting with = + - @ so Excel does not read it as a formula
+  const cell = v => `"${String(typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g,'""')}"`;
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = 'cashier-daily.csv';
+  a.click();
+}
+
+function newForm() {
+  if ($('f').dataset.dirty && !confirm('Clear the form? Make sure it has been saved.')) return;
+  $('f').reset();
+  delete $('f').dataset.dirty;
+  Object.keys(LISTS).forEach(l => { $(l).innerHTML = ''; addItem(l); });
+  const now = new Date();
+  $('date').value = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  // Opening Cash = last saved Closing Cash (editable)
+  const all = load(), last = Object.values(all).sort((a, b) =>
+    (a.date + (a.shift === 'Evening' ? 2 : 1)).localeCompare(b.date + (b.shift === 'Evening' ? 2 : 1))).pop();
+  if (last) $('opening').value = last.closing.toFixed(2);
+  calc();
+}
+
+$('f').addEventListener('input', () => { $('f').dataset.dirty = '1'; calc(); });
+newForm();
+</script>
+</body>
+</html>
