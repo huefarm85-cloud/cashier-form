@@ -86,7 +86,7 @@
 </section>
 
 <div class="actions">
-  <button type="button" onclick="save()">Save</button>
+  <button type="button" id="saveBtn" onclick="save()">Save</button>
   <button type="button" onclick="window.print()">Print / PDF</button>
   <button type="button" onclick="exportCSV()">Export CSV (all records)</button>
   <button type="button" class="alt" onclick="newForm()">New form</button>
@@ -102,6 +102,7 @@ const GROUPS = {
 };
 const LISTS = {in:'Items In', out:'Items Out', damage:'Damage Product'};
 const KEY = 'cashierRecords';
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzPOkPy4O9AgFb-OtHfBuzFJUWcnaWVXghxheBJuRUdF8P5g-lzK8yoCX8I6z0J81t_/exec';
 const $ = id => document.getElementById(id);
 
 for (const [group, fields] of Object.entries(GROUPS)) {
@@ -152,7 +153,21 @@ function load() {
 
 const recordKey = () => $('date').value + ' | ' + $('shift').value;
 
-function save() {
+const labels = Object.fromEntries(Object.values(GROUPS).flat());
+const header = () => ['Date','Shift','Cashier','Opening Cash', ...Object.values(labels), 'Closing Cash','Total Sales','Expected Cash','Short(-)/Over(+)', ...Object.values(LISTS), 'Remarks'];
+const toRow = r => [r.date, r.shift, r.cashier, r.opening, ...Object.keys(labels).map(id => r[id]), r.closing,
+  r.total / 100, r.expected / 100, r.diff / 100,
+  ...Object.keys(LISTS).map(l => r[l].map(i => `${i.name} x${i.qty}${i.note ? ' (' + i.note + ')' : ''}`).join('; ')),
+  r.remarks];
+
+async function sendToSheet(rec) {
+  const id = [rec.date, rec.shift, rec.cashier.toLowerCase()].join(' | ');
+  // Plain string body keeps this a simple request, which Apps Script accepts
+  const res = await fetch(SHEET_URL, {method: 'POST', body: JSON.stringify({id, head: header(), row: toRow(rec)})});
+  if ((await res.text()) !== 'OK') throw new Error('not saved');
+}
+
+async function save() {
   if (!$('date').value || !$('cashier').value.trim()) return alert('Please enter the Date and Cashier Name.');
   if ($('opening').value === '' || $('closing').value === '') return alert('Please enter Opening and Closing Cash.');
   const {total, expected, diff} = calc();
@@ -163,19 +178,18 @@ function save() {
   MONEY.forEach(id => rec[id] = sen(id) / 100);
   Object.keys(LISTS).forEach(l => rec[l] = getItems(l));
   all[recordKey()] = rec;
-  try { localStorage.setItem(KEY, JSON.stringify(all)); alert('Record saved on this device.'); }
-  catch { alert('Could not save. Please use Print / PDF.'); }
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
+  const btn = $('saveBtn');
+  btn.disabled = true; btn.textContent = 'Sending...';
+  try { await sendToSheet(rec); alert('Record saved and sent.'); }
+  catch { alert('NOT SENT. Check the internet and press Save again, or send the PDF.'); }
+  finally { btn.disabled = false; btn.textContent = 'Save'; }
 }
 
 function exportCSV() {
   const records = Object.keys(load()).sort().map(k => load()[k]);
   if (!records.length) return alert('No saved records yet.');
-  const labels = Object.fromEntries(Object.values(GROUPS).flat());
-  const head = ['Date','Shift','Cashier','Opening Cash', ...Object.values(labels), 'Closing Cash','Total Sales','Expected Cash','Short(-)/Over(+)', ...Object.values(LISTS), 'Remarks'];
-  const rows = records.map(r => [r.date, r.shift, r.cashier, r.opening, ...Object.keys(labels).map(id => r[id]), r.closing,
-    r.total / 100, r.expected / 100, r.diff / 100,
-    ...Object.keys(LISTS).map(l => r[l].map(i => `${i.name} x${i.qty}${i.note ? ' (' + i.note + ')' : ''}`).join('; ')),
-    r.remarks]);
+  const head = header(), rows = records.map(toRow);
   // Prefix text starting with = + - @ so Excel does not read it as a formula
   const cell = v => `"${String(typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v).replace(/"/g,'""')}"`;
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
